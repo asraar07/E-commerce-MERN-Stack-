@@ -33,34 +33,49 @@ const loginUser = async (req, res) => {
 // Route for user register
 const registerUser = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
-        const exists = await userModel.findOne({email});
-        if (exists) {
-            return res.json({ success:false, message: "User already exists" });
-        }
-        if(!validator.isEmail(email)){
-            return res.json({ success:false, message: "Please enter a valid email" });
-        }
-        if(password.length < 8){
-            return res.json({ success:false, message: "Please enter a strong password"});
-        }
-        const salt = await bcrypt.genSalt(10);
-        const hashedPassword = await bcrypt.hash(password, salt);
+    const { name, email, password } = req.body;
 
-        const newUser = new userModel({
-            name,
-            email,
-            password: hashedPassword
-        });
-        const user = await newUser.save();
-        const token = createToken(user._id)
-        res.json({ success: true, token });
+    // 1. Basic Input Validations First (Fail Fast)
+    if (!validator.isEmail(email)) {
+        return res.json({ success: false, message: "Please enter a valid email" });
+    }
+    if (password.length < 8) {
+        return res.json({ success: false, message: "Please enter a strong password" });
+    }
 
+    // 2. Check if User Already Exists
+    const exists = await userModel.findOne({ email });
+    if (exists) {
+        return res.json({ success: false, message: "User already exists" });
     }
-    catch (error){
-        console.log(error);
-        res.json({success: false, message: error.message})
+
+    // 3. Check if OTP is Verified
+    const otpRecord = await Otp.findOne({ email });
+    if (!otpRecord || !otpRecord.verified) {
+        return res.json({ success: false, message: "Please verify your email via OTP first." });
     }
+
+    // 4. Hash Password and Create User
+    const salt = await bcrypt.genSalt(10);
+    const hashedPassword = await bcrypt.hash(password, salt);
+
+    const newUser = new userModel({
+        name,
+        email,
+        password: hashedPassword
+    });
+
+    const user = await newUser.save();
+
+    // 5. Issue Token
+    const token = createToken(user._id);
+      await Otp.deleteOne({ email });
+
+    res.json({ success: true, token });
+} catch (error) {
+    console.log(error);
+    res.json({ success: false, message: error.message });
+}
 }
 
 // Route for admin login
