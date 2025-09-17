@@ -73,6 +73,5 @@ To deploy the project on Vercel:
 
 
 
-## License
-This project is licensed under the MIT License.
+
 
